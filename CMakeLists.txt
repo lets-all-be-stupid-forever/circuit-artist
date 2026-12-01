@@ -184,7 +184,7 @@ ELSEIF (APPLE)
 ELSEIF (UNIX)
   ADD_COMPILE_DEFINITIONS(HAVE_XCB_XLIB_H=1)
   SET(clip_libs xcb pthread)
-  SET(ca_desktop_src ${ca_src}
+  SET(ca_src ${ca_src}
     third_party/clip/clip_x11.cpp
   )
 ENDIF()
