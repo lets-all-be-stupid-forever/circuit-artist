@@ -889,6 +889,10 @@ static int lua_EnableRewind(lua_State* L) {
   return 0;
 }
 
+static lua_CFunction g_print_hook = NULL;
+
+void lua_level_set_print_hook(lua_CFunction fn) { g_print_hook = fn; }
+
 static Status init_level_lua(LuaLevel* lvl, bool is_custom) {
   lua_State* L = luaL_newstate();
   if (!L) {
@@ -896,6 +900,10 @@ static Status init_level_lua(LuaLevel* lvl, bool is_custom) {
   }
   lvl->L = L;
   luaL_openlibs(L);
+  if (g_print_hook) {
+    lua_pushcfunction(L, g_print_hook);
+    lua_setglobal(L, "print");
+  }
 
   // Remove io, os, and file loading functions for campaign levels (security)
   if (!is_custom) {
