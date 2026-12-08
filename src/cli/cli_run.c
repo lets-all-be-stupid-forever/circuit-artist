@@ -1,17 +1,17 @@
+#define _CRT_SECURE_NO_WARNINGS
 #include "cli/cli_run.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifdef _WIN32
 #include <direct.h>
 #define CLI_GETCWD _getcwd
-#define CLI_NULL_DEV "NUL"
 #else
 #include <unistd.h>
 #define CLI_GETCWD getcwd
-#define CLI_NULL_DEV "/dev/null"
 #endif
 
 #include "cli/cli_out.h"
@@ -64,12 +64,12 @@ static void cli_setenv(const char* name, const char* value) {
 #endif
 }
 
-// <system temp>/ca_cli, malloc'd.
+// <system temp>/ca_cli, malloc'd; NULL if there is no temp dir to use.
 static char* default_data_dir(void) {
 #ifdef _WIN32
   const char* t = getenv("TEMP");
   if (!t || !*t) t = getenv("TMP");
-  if (!t || !*t) t = ".";
+  if (!t || !*t) return NULL;
 #else
   const char* t = getenv("TMPDIR");
   if (!t || !*t) t = "/tmp";
@@ -265,11 +265,39 @@ static int step_to_verdict(Sim* sim, HSim* hsim, const CliArgs* a, double t0,
   }
 }
 
+// A regular file that can be opened for reading.
 static bool readable(const char* path) {
+  struct stat st;
+  if (stat(path, &st) != 0 || (st.st_mode & S_IFMT) != S_IFREG) return false;
   FILE* f = fopen(path, "rb");
   if (!f) return false;
   fclose(f);
   return true;
+}
+
+// Makes sure the game's data dir ($CA_DATA_DIR, default <temp>/ca_cli) exists,
+// as paths_init() would otherwise exit(1), which means FAIL. Prints the error
+// and returns false if it can't.
+static bool ensure_data_dir(void) {
+  const char* env = getenv("CA_DATA_DIR");
+  char* made = NULL;
+  if (!env || !*env) {
+    made = default_data_dir();
+    if (!made) {
+      cli_err_printf(
+          "error: no temp directory (TEMP/TMP) for the data directory; set "
+          "CA_DATA_DIR\n");
+      return false;
+    }
+    cli_setenv("CA_DATA_DIR", made);
+    env = made;
+  }
+  // MakeDirectory can report success without creating anything: check again.
+  bool ok = DirectoryExists(env) ||
+            (MakeDirectory(env) == 0 && DirectoryExists(env));
+  if (!ok) cli_err_printf("error: cannot create data directory %s\n", env);
+  free(made);
+  return ok;
 }
 
 // Window, level and simulation; prints the RESULT line. script and root are
@@ -352,6 +380,9 @@ destroy:
   unload_layers(&layers);
   CloseWindow();
   if (res[0]) cli_out_result("%s", res);
+  if (a->pause && !a->hidden && !visible) {
+    cli_err_printf("note: --pause ignored (no window was shown)\n");
+  }
   return code;
 }
 
@@ -382,18 +413,16 @@ int cli_run(const CliArgs* a) {
                                            GetApplicationDirectory(), cwd,
                                            cli_dir_exists))) {
     cli_err_printf("error: Circuit Artist assets not found; use --assets\n");
+  } else if (root_flag && !cli_dir_exists(root_flag)) {
+    cli_err_printf("error: --root directory not found: %s\n", a->root);
   } else {
     root = cli_level_root(root_flag, assets, script);
     cli_setenv("CA_ASSET_DIR", assets);
-    const char* data_env = getenv("CA_DATA_DIR");
-    if (!data_env || !*data_env) {
-      char* data = default_data_dir();
-      if (data) cli_setenv("CA_DATA_DIR", data);
-      free(data);
+    if (ensure_data_dir()) {
+      SetTraceLogLevel(LOG_WARNING);
+      paths_init();
+      code = run_level(a, script, png, root);
     }
-    SetTraceLogLevel(LOG_WARNING);
-    paths_init();
-    code = run_level(a, script, png, root);
   }
   free(script);
   free(png);

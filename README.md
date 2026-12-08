@@ -148,16 +148,18 @@ ca_cli [options] <script.lua> <design.png>
   --hidden         don't show the window (still created; GL is required)
   --pause          after the result, keep the window open until closed (X or Esc)
   --timeout-ticks N   fail with TIMEOUT after N sim ticks without a verdict (default 10,000,000)
-  --timeout-sec S     fail with TIMEOUT after S wall-clock seconds (default 60)
+  --timeout-sec S     fail with TIMEOUT after S wall-clock seconds, counted from start-up, so load/compile time is included (default 60)
   -q, --quiet      suppress the engine's own progress printfs (Lua print output is never suppressed)
   -h, --help
 ```
 
 Script and design paths may be relative (to the working directory) or contain spaces. The asset root can also be set
-with the `CA_ASSET_DIR` environment variable.
+with the `CA_ASSET_DIR` environment variable. Levels that belong to another mod (scripts that import that mod's files)
+need `--root <mod dir>`. `--help` prints the usage to stdout and exits 0 without a `RESULT:` line.
 
-**Result.** The last line written to stdout starts at column 0 and is exactly one of the following; the exit code
-is the contract.
+**Result.** The contract is the exit code **and** the matching `RESULT:` line, the last line written to stdout, which
+starts at column 0 and is exactly one of the following. Treat a missing `RESULT:` line as an error: a crash, abort or
+infrastructure failure may exit with some other code.
 
 | Exit | Last line | Meaning |
 |-----:|-----------|---------|
@@ -166,19 +168,25 @@ is the contract.
 | 2 | `RESULT: CIRCUIT_ERROR <kinds>` | `<kinds>` = any of `DISCONNECTED,CONFLICT,TOOSLOW`, comma-separated, in that order |
 | 3 | `RESULT: LUA_ERROR` | script error (text is printed before the result line) |
 | 4 | `RESULT: TIMEOUT ticks=<n> sec=<s>` | no verdict within `--timeout-ticks` / `--timeout-sec` |
-| 5 | `RESULT: ABORTED` | window closed before a verdict |
+| 5 | `RESULT: ABORTED` | Esc pressed or the window closed before a verdict |
 | 64 | (none) | usage error (message on stderr) |
 
 stdout carries the script's `print` output, engine messages (unless `--quiet`), circuit-error details, Lua error text
-and the result line; stderr carries usage errors, `WARNING:` and `note:` lines. The built-in combinational levels
-print `FAIL case <i>: port <name> expected <x> got <y>` when an output is wrong.
+and the result line; stderr carries usage errors, `WARNING:` and `note:` lines. Levels that use
+`shared/comb_level.lua` (the built-in combinational levels) print `FAIL case <i>: port <name> expected <x> got <y>`
+when an output is wrong.
 
 The script runs in the same sandbox as in the game, with the same import roots and image decoding. PASS means the
 script called `NotifyLevelComplete()`, so custom levels built on `assets/lua_shared/_combinational_framework.lua` or
 `_submit_level.lua`, which do not call it, report FAIL (not supported for now).
 
-Tests (build first; they need a desktop session):
+Tests are opt-in and need CMake >= 3.12 and a desktop session (every `ca_cli` run needs a GL context, even with
+`--hidden`). Configure with `-DCA_CLI_TESTS=ON`, build, then:
 
 ```
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # everything
+ctest --test-dir build -L unit                    # unit tests only (no GL)
+ctest --test-dir build -LE window                 # everything except cases that open a visible window
 ```
+
+Labels: `unit` (no GL), `gui` (every `ca_cli` run), `window` (also opens a visible window).
