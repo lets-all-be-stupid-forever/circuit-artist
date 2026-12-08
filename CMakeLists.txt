@@ -251,6 +251,24 @@ IF (NOT EMSCRIPTEN)
       INSTALL_RPATH "\$ORIGIN"
     )
   endif()
+
+  # Headless-ish runner: runs a level script against a PNG, prints a verdict.
+  option(CA_BUILD_CLI "Build the ca_cli level-test runner" ON)
+  IF (CA_BUILD_CLI)
+    add_library(ca_cli_core STATIC src/cli/cli_args.c)
+    target_include_directories(ca_cli_core PUBLIC src)
+    add_executable(ca_cli src/cli/cli_main.c)  # console subsystem (no WIN32)
+    target_link_libraries(ca_cli ca_cli_core ca_lib)
+    target_include_directories(ca_cli PRIVATE ${ca_lib_includes} src)
+    if(UNIX AND NOT APPLE)
+      set_target_properties(ca_cli PROPERTIES
+        BUILD_RPATH "\$ORIGIN"
+        INSTALL_RPATH "\$ORIGIN"
+      )
+    endif()
+    enable_testing()
+    add_subdirectory(tests/cli)
+  ENDIF()
 ENDIF()
 
 ##################################
