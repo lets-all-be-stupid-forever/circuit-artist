@@ -74,6 +74,18 @@ int main(void) {
   CHECK(luaL_dostring(L, "print()") == 0);
   CHECK(!strcmp(slurp(g_out), "\n"));
 
+  // After cli_out_end nothing more reaches out; cli_out_init restarts it.
+  fresh();
+  cli_out_result("PASS ticks=1");
+  cli_out_end();
+  CHECK(luaL_dostring(L, "print('late')") == 0);
+  cli_out_printf("x");
+  cli_out_result("FAIL ticks=2");
+  CHECK(!strcmp(slurp(g_out), "RESULT: PASS ticks=1\n"));
+  fresh();
+  cli_out_printf("y");
+  CHECK(!strcmp(slurp(g_out), "y"));
+
   lua_close(L);
   printf("ok\n");
   return 0;

@@ -104,6 +104,18 @@ ca_cli_case(conflict 2
   ARGS --hidden ${_kernels}/and.lua ${_fix}/conflict.png
   STDOUT_REGEX "\\nCONFLICT at [0-9]+,[0-9]+\\n(.*\\n)?RESULT: CIRCUIT_ERROR ([A-Z]+,)*CONFLICT(,[A-Z]+)*\\n?$")
 
+# Window (spec 6.7): the first two open a visible window.
+ca_cli_case(visible_window_pass 0
+  ARGS ${_kernels}/and.lua ${_and_png}
+  STDOUT_REGEX "${_pass_re}")
+ca_cli_case(visible_circuit_error 2
+  ARGS ${_kernels}/and.lua ${_fix}/conflict.png
+  STDOUT_REGEX "(^|\\n)RESULT: CIRCUIT_ERROR ([A-Z]+,)*CONFLICT(,[A-Z]+)*\\n?$")
+ca_cli_case(pause_hidden_note 0
+  ARGS --hidden --pause ${_kernels}/and.lua ${_and_png}
+  STDOUT_REGEX "${_pass_re}"
+  STDERR_REGEX "note: --pause ignored with --hidden")
+
 # Two runs at once with CA_DATA_DIR unset (both use the default temp data dir).
 add_test(NAME cli_parallel_runs
   COMMAND ${CMAKE_COMMAND}

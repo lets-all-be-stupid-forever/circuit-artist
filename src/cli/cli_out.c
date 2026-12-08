@@ -23,11 +23,13 @@
 static FILE* g_out = NULL;
 static FILE* g_err = NULL;
 static int g_last = -1;  // last byte written to out, -1 if none
+static bool g_ended = false;
 
 void cli_out_init(FILE* out, FILE* err) {
   g_out = out;
   g_err = err;
   g_last = -1;
+  g_ended = false;
 }
 
 FILE* cli_out_take_stdout(bool quiet) {
@@ -44,7 +46,7 @@ FILE* cli_out_take_stdout(bool quiet) {
 }
 
 void cli_out_write(const char* s, size_t n) {
-  if (n == 0) return;
+  if (n == 0 || g_ended) return;
   fflush(stdout);  // engine output may share fd 1; keep order
   fwrite(s, 1, n, g_out);
   g_last = (unsigned char)s[n - 1];
@@ -79,6 +81,11 @@ void cli_out_result(const char* fmt, ...) {
   va_end(ap);
   cli_out_write("\n", 1);
   fflush(g_out);
+}
+
+void cli_out_end(void) {
+  fflush(g_out);
+  g_ended = true;
 }
 
 void cli_err_printf(const char* fmt, ...) {
