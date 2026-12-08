@@ -133,3 +133,52 @@ emmake make
 ```
 
 Then the html is generated in b_wasm folder, you can serve it via `python -m http.server` for example.
+
+## Command-line runner (ca_cli)
+
+`ca_cli` runs a level script against a circuit PNG using the game's real simulator and reports whether the level
+passes. It opens a small circuit-only window (the game's renderer needs OpenGL, so it needs a desktop session; there is
+no headless mode, `--hidden` only hides the window). It is built by default; configure with `-DCA_BUILD_CLI=OFF` to skip
+it, and build the target with `cmake --build build --target ca_cli`.
+
+```
+ca_cli [options] <script.lua> <design.png>
+  --assets DIR     CA asset root (default: $CA_ASSET_DIR, else <exe dir>/../assets, else ../assets from cwd)
+  --root DIR       Import/LoadTexture root for the script (default: <assets>/default_mod for built-in levels, else the script's folder)
+  --hidden         don't show the window (still created; GL is required)
+  --pause          after the result, keep the window open until closed (X or Esc)
+  --timeout-ticks N   fail with TIMEOUT after N sim ticks without a verdict (default 10,000,000)
+  --timeout-sec S     fail with TIMEOUT after S wall-clock seconds (default 60)
+  -q, --quiet      suppress the engine's own progress printfs (Lua print output is never suppressed)
+  -h, --help
+```
+
+Script and design paths may be relative (to the working directory) or contain spaces. The asset root can also be set
+with the `CA_ASSET_DIR` environment variable.
+
+**Result.** The last line written to stdout starts at column 0 and is exactly one of the following; the exit code
+is the contract.
+
+| Exit | Last line | Meaning |
+|-----:|-----------|---------|
+| 0 | `RESULT: PASS ticks=<n>` | the level called `NotifyLevelComplete()` |
+| 1 | `RESULT: FAIL ticks=<n>` | the script paused the simulation without completing |
+| 2 | `RESULT: CIRCUIT_ERROR <kinds>` | `<kinds>` = any of `DISCONNECTED,CONFLICT,TOOSLOW`, comma-separated, in that order |
+| 3 | `RESULT: LUA_ERROR` | script error (text is printed before the result line) |
+| 4 | `RESULT: TIMEOUT ticks=<n> sec=<s>` | no verdict within `--timeout-ticks` / `--timeout-sec` |
+| 5 | `RESULT: ABORTED` | window closed before a verdict |
+| 64 | (none) | usage error (message on stderr) |
+
+stdout carries the script's `print` output, engine messages (unless `--quiet`), circuit-error details, Lua error text
+and the result line; stderr carries usage errors, `WARNING:` and `note:` lines. The built-in combinational levels
+print `FAIL case <i>: port <name> expected <x> got <y>` when an output is wrong.
+
+The script runs in the same sandbox as in the game, with the same import roots and image decoding. PASS means the
+script called `NotifyLevelComplete()`, so custom levels built on `assets/lua_shared/_combinational_framework.lua` or
+`_submit_level.lua`, which do not call it, report FAIL (not supported for now).
+
+Tests (build first; they need a desktop session):
+
+```
+ctest --test-dir build --output-on-failure
+```

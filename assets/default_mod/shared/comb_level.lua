@@ -54,6 +54,7 @@ function CombinatorialTest:update()
             expect = port.fmt(port, expect)
             output = port.fmt(port, output)
           end
+          print(string.format("FAIL case %d: port %s expected %s got %s", icase, port.name, tostring(expect), tostring(output)))
           self.v_errors(
             {
               port=port.name,
