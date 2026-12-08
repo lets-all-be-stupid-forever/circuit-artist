@@ -7,13 +7,16 @@
 #ifdef _WIN32
 #include <direct.h>
 #define CLI_GETCWD _getcwd
+#define CLI_NULL_DEV "NUL"
 #else
 #include <unistd.h>
 #define CLI_GETCWD getcwd
+#define CLI_NULL_DEV "/dev/null"
 #endif
 
 #include "cli/cli_out.h"
 #include "cli/cli_paths.h"
+#include "cam2d.h"
 #include "common.h"
 #include "game_registry.h"
 #include "hsim.h"
@@ -24,10 +27,16 @@
 #include "shaders.h"
 #include "sim.h"
 #include "stb_ds.h"
+#include "tex.h"
 #include "wire_graph.h"
 
 #define CLI_SLICE_SEC 0.008         // stepping time per window frame
 #define CLI_MAX_DECODED_LAYERS 256  // layer count is one byte in the PNG
+#define CLI_PAUSE_FRAME_SEC (1.0 / 60)
+#define CLI_MIN_WIN_W 320
+#define CLI_MIN_WIN_H 240
+
+static const Color kBg = {41, 31, 13, 255};  // the game's background
 
 // Circuit error kinds, in RESULT order.
 static const struct {
@@ -71,10 +80,70 @@ static char* default_data_dir(void) {
   return d;
 }
 
-// Window, frame and render of the circuit: filled in by the window task.
-static void cli_draw_frame(Sim* sim, int frame_steps) {
-  (void)sim;
-  (void)frame_steps;
+// Draws the circuit alone, zoomed to fit the window, the way the game's
+// simulation view renders it (win_main_update, MODE_SIMU/MODE_ERROR).
+static void draw_circuit(Sim* sim, int frame_steps) {
+  int tw = GetScreenWidth();
+  int th = GetScreenHeight();
+  BeginDrawing();
+  ClearBackground(kBg);
+  if (tw > 0 && th > 0) {
+    RecI vp = {0, 0, tw, th};
+    v2i sz = {sim->w, sim->h};
+    Cam2D cam = {0};
+    cam.sp = CAM2D_ZOOM_LUT[cam2d_find_zoom_to_fit(sz, vp)];
+    cam2d_center(&cam, vp, sz);
+    Tex* rendered =
+        sim_render_v2(sim, tw, th, cam, frame_steps, 0, 0, false, kBg);
+    draw_rt_on_screen(rendered->rt, (Vector2){0, 0});
+    texdel(rendered);
+  }
+  EndDrawing();
+  texcleanup();
+}
+
+// One window frame. raylib is built with SUPPORT_CUSTOM_FRAME_CONTROL, so the
+// buffer swap and the event poll are ours. A hidden window is only polled.
+static void cli_frame(Sim* sim, int frame_steps, bool visible) {
+  if (visible) {
+    draw_circuit(sim, frame_steps);
+    SwapScreenBuffer();
+  }
+  PollInputEvents();
+}
+
+// Sizes the window to the largest zoom at which the w x h circuit fits in 80%
+// of the monitor (at least CLI_MIN_WIN_W x CLI_MIN_WIN_H), centres and shows
+// it.
+static void show_window(int w, int h) {
+  int m = GetCurrentMonitor();
+  int mw = GetMonitorWidth(m);
+  int mh = GetMonitorHeight(m);
+  RecI fit = {0, 0, mw * 8 / 10, mh * 8 / 10};
+  float zoom = CAM2D_ZOOM_LUT[cam2d_find_zoom_to_fit((v2i){w, h}, fit)];
+  int ww = (int)(zoom * w);
+  int wh = (int)(zoom * h);
+  if (ww > fit.width) ww = fit.width;
+  if (wh > fit.height) wh = fit.height;
+  if (ww < CLI_MIN_WIN_W) ww = CLI_MIN_WIN_W;
+  if (wh < CLI_MIN_WIN_H) wh = CLI_MIN_WIN_H;
+  SetWindowSize(ww, wh);
+  Vector2 mp = GetMonitorPosition(m);
+  SetWindowPosition((int)mp.x + (mw - ww) / 2, (int)mp.y + (mh - wh) / 2);
+  ClearWindowState(FLAG_WINDOW_HIDDEN);
+}
+
+// --pause: prints the result and ends stdout (so it stays the last line), then
+// keeps drawing the final state until the window is closed (X or Esc).
+static void pause_until_closed(Sim* sim, const char* res) {
+  cli_out_result("%s", res);
+  cli_out_end();
+  fflush(stdout);
+  (void)!freopen(CLI_NULL_DEV, "w", stdout);  // engine printfs and raylib logs
+  while (!WindowShouldClose()) {
+    cli_frame(sim, 0, true);
+    WaitTime(CLI_PAUSE_FRAME_SEC);
+  }
 }
 
 static void print_lua_error(Status s) {
@@ -188,9 +257,7 @@ static int step_to_verdict(Sim* sim, HSim* hsim, const CliArgs* a, double t0,
                GetTime() - t0);
       return CLI_EXIT_TIMEOUT;
     }
-    cli_draw_frame(sim, steps);
-    SwapScreenBuffer();
-    PollInputEvents();
+    cli_frame(sim, steps, !a->hidden);
     if (WindowShouldClose()) {
       snprintf(res, len, "ABORTED");
       return CLI_EXIT_ABORTED;
@@ -209,8 +276,11 @@ static bool readable(const char* path) {
 // kept by the level until it is destroyed.
 static int run_level(const CliArgs* a, char* script, const char* png,
                      char* root) {
-  SetConfigFlags(FLAG_WINDOW_RESIZABLE | (a->hidden ? FLAG_WINDOW_HIDDEN : 0));
-  InitWindow(800, 600, TextFormat("ca_cli - %s - %s", a->script, a->png));
+  // Created hidden; shown, sized to the circuit, once the simulation is ready.
+  SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIDDEN);
+  InitWindow(800, 600,
+             TextFormat("ca_cli \xE2\x80\x94 %s \xE2\x80\x94 %s",  // em dashes
+                        GetFileName(a->script), GetFileName(a->png)));
   SetExitKey(KEY_ESCAPE);
   init_common_globals();
   shaders_init();
@@ -224,6 +294,7 @@ static int run_level(const CliArgs* a, char* script, const char* png,
   Sim sim = {0};
   HSim hsim = {0};
   bool sim_started = false, hsim_started = false;
+  bool visible = false;  // window shown (the sim is drawable)
   Status s;
 
   if (!load_layers(png, &layers)) goto destroy;
@@ -250,14 +321,23 @@ static int run_level(const CliArgs* a, char* script, const char* png,
   if (!s.ok) goto lua_error;
   hsim = wrap_sim(&sim);
   hsim_started = true;
+  if (!a->hidden) {
+    show_window(sim.w, sim.h);
+    visible = true;
+  }
   if (sim_has_errors(&sim)) {
     char kinds[64];
     report_circuit_errors(&sim, kinds, sizeof(kinds));
     snprintf(res, sizeof(res), "CIRCUIT_ERROR %s", kinds);
     code = CLI_EXIT_CIRCUIT_ERROR;
-    goto destroy;
+    cli_frame(&sim, 0, visible);  // the error view
+  } else {
+    code = step_to_verdict(&sim, &hsim, a, t0, res, sizeof(res));
   }
-  code = step_to_verdict(&sim, &hsim, a, t0, res, sizeof(res));
+  if (visible && a->pause && code != CLI_EXIT_ABORTED) {
+    pause_until_closed(&sim, res);
+    res[0] = 0;  // already printed
+  }
   goto destroy;
 
 lua_error:
@@ -282,6 +362,9 @@ int cli_run(const CliArgs* a) {
     return CLI_EXIT_USAGE;
   }
   cli_out_init(out, stderr);
+  if (a->pause && a->hidden) {
+    cli_err_printf("note: --pause ignored with --hidden\n");
+  }
 
   char cwd[4096];
   if (!CLI_GETCWD(cwd, sizeof(cwd))) cwd[0] = 0;

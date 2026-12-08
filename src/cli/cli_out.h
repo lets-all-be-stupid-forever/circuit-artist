@@ -21,6 +21,10 @@ void cli_out_printf(const char* fmt, ...);
 // "RESULT: <text>\n", and flushes.
 void cli_out_result(const char* fmt, ...);
 
+// Ends the output: later cli_out writes (including Lua print) are dropped, so
+// the result line stays the last line. cli_out_init starts it again.
+void cli_out_end(void);
+
 void cli_err_printf(const char* fmt, ...);
 
 // Lua print replacement: tostring each arg, '\t' between, '\n' at the end.
