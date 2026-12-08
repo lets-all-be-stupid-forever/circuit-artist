@@ -10,6 +10,11 @@ target_link_libraries(test_cli_paths ca_cli_core)
 target_include_directories(test_cli_paths PRIVATE ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME cli_paths_unit COMMAND test_cli_paths)
 
+add_executable(test_cli_out test_cli_out.c)
+target_link_libraries(test_cli_out ca_cli_core)
+target_include_directories(test_cli_out PRIVATE ${PROJECT_SOURCE_DIR}/src)
+add_test(NAME cli_out_unit COMMAND test_cli_out)
+
 # ca_cli_case(NAME EXPECT_CODE ARGS... [STDOUT_REGEX r] [STDERR_REGEX r] [WORKDIR d])
 # Runs ca_cli with ARGS and checks the exit code and optional output regexes.
 function(ca_cli_case name expect_code)
