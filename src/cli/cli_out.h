@@ -5,6 +5,13 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+// Null device path, for reopening stdout.
+#ifdef _WIN32
+#define CLI_NULL_DEV "NUL"
+#else
+#define CLI_NULL_DEV "/dev/null"
+#endif
+
 // out/err are used for every CLI write (tests pass tmpfile()s). Resets the
 // "last byte written" tracking used by cli_out_result.
 void cli_out_init(FILE* out, FILE* err);

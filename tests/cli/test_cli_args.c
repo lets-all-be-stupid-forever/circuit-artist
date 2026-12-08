@@ -87,6 +87,10 @@ static int test_usage_errors(void) {
   char* tabc[] = {"ca_cli", "--timeout-ticks", "abc", "a", "b"};
   char* s0[] = {"ca_cli", "--timeout-sec", "0", "a", "b"};
   char* sx[] = {"ca_cli", "--timeout-sec", "x", "a", "b"};
+  char* tlast[] = {"ca_cli", "a", "b", "--timeout-ticks"};
+  char* slast[] = {"ca_cli", "a", "b", "--timeout-sec"};
+  CHECK(expect_usage(tlast, N(tlast)) == 0);
+  CHECK(expect_usage(slast, N(slast)) == 0);
   CHECK(expect_usage(none, N(none)) == 0);
   CHECK(expect_usage(one, N(one)) == 0);
   CHECK(expect_usage(three, N(three)) == 0);

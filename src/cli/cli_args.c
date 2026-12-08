@@ -30,6 +30,11 @@ static int fail(char* err, size_t errlen, const char* fmt, const char* a) {
   return CLI_ARGS_USAGE;
 }
 
+static int fail_msg(char* err, size_t errlen, const char* msg) {
+  if (err && errlen) snprintf(err, errlen, "%s", msg);
+  return CLI_ARGS_USAGE;
+}
+
 // Parses a strictly positive integer; false on junk, overflow or <= 0.
 static bool parse_positive_ll(const char* s, long long* out) {
   char* end = NULL;
@@ -93,6 +98,6 @@ int cli_parse_args(int argc, char** argv, CliArgs* out, char* err,
     }
   }
   if (npos < 2)
-    return fail(err, errlen, "expected <script.lua> <design.png>%s", "");
+    return fail_msg(err, errlen, "expected <script.lua> <design.png>");
   return CLI_ARGS_OK;
 }

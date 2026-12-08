@@ -52,7 +52,6 @@ static int test_assets(void) {
   CHECK(eq_free(cli_resolve_assets("C:/f", "C:/e", exe, cwd, fake_exists), "C:/f"));
   CHECK(eq_free(cli_resolve_assets(NULL, "C:/e", exe, cwd, fake_exists), "C:/e"));
   CHECK(eq_free(cli_resolve_assets(NULL, NULL, exe, cwd, fake_exists), "C:/b/assets"));
-  g_dirs[2] = NULL;
   g_dirs[2] = "C:/w/assets"; g_dirs[3] = NULL;
   CHECK(eq_free(cli_resolve_assets(NULL, NULL, exe, cwd, fake_exists),
                 "C:/w/assets"));

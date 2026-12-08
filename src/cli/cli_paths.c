@@ -51,7 +51,10 @@ char* cli_abspath(const char* path, const char* cwd) {
   const char* p = joined + d;
   bool rooted = *p == '/';
   size_t base = len;  // length of the root prefix kept in out
-  if (rooted) out[len++] = '/', base = len;
+  if (rooted) {
+    out[len++] = '/';
+    base = len;
+  }
   while (*p) {
     while (*p == '/') p++;
     if (!*p) break;
@@ -79,7 +82,7 @@ char* cli_abspath(const char* path, const char* cwd) {
 
 bool cli_dir_exists(const char* path) {
   struct stat st;
-  return path && *path && stat(path, &st) == 0 && (st.st_mode & S_IFDIR);
+  return path && *path && stat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR;
 }
 
 static char* join_abs(const char* dir, const char* rel, const char* cwd) {

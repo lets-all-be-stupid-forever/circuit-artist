@@ -260,15 +260,19 @@ IF (NOT EMSCRIPTEN)
     target_link_libraries(ca_cli_core PUBLIC lualib)
     add_executable(ca_cli src/cli/cli_main.c src/cli/cli_run.c)  # console subsystem (no WIN32)
     target_link_libraries(ca_cli ca_cli_core ca_lib)
-    target_include_directories(ca_cli PRIVATE ${ca_lib_includes} src)
+    target_include_directories(ca_cli PRIVATE ${ca_lib_includes})
     if(UNIX AND NOT APPLE)
       set_target_properties(ca_cli PROPERTIES
         BUILD_RPATH "\$ORIGIN"
         INSTALL_RPATH "\$ORIGIN"
       )
     endif()
-    enable_testing()
-    add_subdirectory(tests/cli)
+    # The tests need a desktop session (GL), so they are opt-in.
+    option(CA_CLI_TESTS "Build and register the ca_cli tests" OFF)
+    IF (CA_CLI_TESTS)
+      enable_testing()
+      add_subdirectory(tests/cli)
+    ENDIF()
   ENDIF()
 ENDIF()
 

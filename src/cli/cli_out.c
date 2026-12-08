@@ -1,3 +1,4 @@
+#define _CRT_SECURE_NO_WARNINGS
 #include "cli/cli_out.h"
 
 #include <stdarg.h>
@@ -9,13 +10,11 @@
 #define CLI_DUP _dup
 #define CLI_FDOPEN _fdopen
 #define CLI_FILENO _fileno
-#define CLI_NULL_DEV "NUL"
 #else
 #include <unistd.h>
 #define CLI_DUP dup
 #define CLI_FDOPEN fdopen
 #define CLI_FILENO fileno
-#define CLI_NULL_DEV "/dev/null"
 #endif
 
 #include <lauxlib.h>
