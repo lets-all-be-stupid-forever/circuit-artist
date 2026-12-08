@@ -68,7 +68,7 @@ endforeach()
 
 ca_cli_case(xor_on_and_level 1
   ARGS --hidden ${_kernels}/and.lua ${_src}/campaign_solutions/01_basics1/xor.png
-  STDOUT_REGEX "(^|\\n)RESULT: FAIL ticks=[0-9]+\\n?$")
+  STDOUT_REGEX "FAIL case [0-9]+: port [A-Za-z0-9_]+ expected [^ ]+ got [^ ]+\n(.*\n)?RESULT: FAIL ticks=[0-9]+\n?$")
 ca_cli_case(lua_syntax_error 3
   ARGS --hidden ${_fix}/syntax_error.lua ${_and_png}
   STDOUT_REGEX "LUA ERROR:.*\\nRESULT: LUA_ERROR\\n?$")
