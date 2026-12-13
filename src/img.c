@@ -1448,6 +1448,15 @@ void inttex_free(IntTexture* t) { glDeleteTextures(1, &t->id); }
 #endif
 
 void image_decode_layers(Image img, int* nl, Image* layers) {
+  // LoadImage keeps the file's native format (e.g. RGB PNGs without alpha
+  // load as R8G8B8, grayscale as GRAYSCALE). Internally we need R8G8B8A8.
+  if (img.format != PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
+    Image conv = ImageCopy(img);
+    ImageFormat(&conv, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    image_decode_layers_const(conv, nl, layers);
+    UnloadImage(conv);
+    return;
+  }
   image_decode_layers_const(img, nl, layers);
 }
 
