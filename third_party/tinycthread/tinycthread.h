@@ -80,6 +80,9 @@ extern "C" {
 #endif
 
 /* Generic includes */
+/* stdlib.h must come before the once_flag/call_once defines below: with
+   _GNU_SOURCE, glibc declares C23 once_flag and call_once in it. */
+#include <stdlib.h>
 #include <time.h>
 
 /* Platform specific includes */
